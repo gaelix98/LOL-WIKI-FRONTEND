@@ -2,6 +2,7 @@
 import type {
   ChampionsResponse,
   Champion,
+  DataMode,
   SearchHit,
   SearchHitResponse,
   WikiIndex,
@@ -9,8 +10,18 @@ import type {
   WikiPageRef,
 } from './types'
 
-const FACT_PATH = /^facts\/(\d+(?:\.\d+)+)\/([a-z]{2}_[A-Z]{2})\/([\w-]+)\/([^/]+)\.md$/
+/** Canonical catalog page: `facts/[classic/]<kind>/<id>.md` (live data; classic = League Classic files). */
+const FACT_PATH = /^facts\/(?:(classic)\/)?(champions|items|runes|summoner-spells)\/([^/]+)\.md$/
+/** Patch-history sub-page of a catalog entity. */
+const HISTORY_PATH =
+  /^facts\/(?:(classic)\/)?(champions|items|runes|summoner-spells)\/([^/]+)\/patch-history\.md$/
+/** Game mode page: `facts/modes/<mode>/index.md`. */
+const MODE_PATH = /^facts\/modes\/([\w-]+)\/index\.md$/
+/** Pre-2026-11 layout with one copy per Data Dragon version, still cited by old answers. */
+const LEGACY_FACT_PATH = /^facts\/(\d+(?:\.\d+)+)\/([a-z]{2}_[A-Z]{2})\/(?:([\w-]+)\/)?([^/]+)\.md$/
 const PATCH_PATH = /^knowledge\/patches\/(\d+\.\d+)\.md$/
+
+export const CATALOG_INDEX = 'facts/index.md'
 
 export function compareVersions(a: string, b: string): number {
   const pa = a.split('.').map(Number)
@@ -34,19 +45,52 @@ export function prettifySlug(slug: string): string {
     .replace(/(^|\s)\p{Ll}/gu, (match) => match.toUpperCase())
 }
 
+/**
+ * Current location of a wiki page: legacy per-version catalog paths
+ * (`facts/16.23.1/en_US/champions/Ahri.md`) now live at `facts/champions/Ahri.md`.
+ */
+export function canonicalWikiPath(path: string): string {
+  const legacy = LEGACY_FACT_PATH.exec(path)
+  if (!legacy) return path
+  const [, , , group, id] = legacy
+  return group ? `facts/${group}/${id}.md` : CATALOG_INDEX
+}
+
 export function parseWikiPath(path: string): WikiPageRef {
-  const fact = FACT_PATH.exec(path)
-  if (fact) {
-    const [, version, locale, group, id] = fact as unknown as [
+  const legacy = LEGACY_FACT_PATH.exec(path)
+  if (legacy) {
+    const [, version, locale, group, id] = legacy as unknown as [
       string,
       string,
       string,
       string,
       string,
     ]
-    return id === 'index'
-      ? { slug: path, title: `Data Dragon ${version}`, kind: 'index', version, locale }
-      : { slug: path, title: prettifySlug(id), kind: 'fact', group, version, locale }
+    return group
+      ? { slug: path, title: prettifySlug(id), kind: 'fact', group, id, version, locale }
+      : { slug: path, title: 'Catalogo Data Dragon', kind: 'index', version, locale }
+  }
+  if (path === CATALOG_INDEX) return { slug: path, title: 'Catalogo Data Dragon', kind: 'index' }
+  const modePage = MODE_PATH.exec(path)
+  if (modePage) {
+    return { slug: path, title: prettifySlug(modePage[1]!), kind: 'index', group: 'modes' }
+  }
+  const history = HISTORY_PATH.exec(path)
+  if (history) {
+    const [, mode, group, id] = history as unknown as [string, DataMode | undefined, string, string]
+    return {
+      slug: path,
+      title: `${prettifySlug(id)} · Cronologia`,
+      kind: 'history',
+      group,
+      id,
+      mode: mode ?? '',
+    }
+  }
+  const fact = FACT_PATH.exec(path)
+  if (fact) {
+    const [, mode, group, id] = fact as unknown as [string, DataMode | undefined, string, string]
+    return { slug: path, title: prettifySlug(id), kind: 'fact', group, id, mode: mode ?? '' }
   }
   const patch = PATCH_PATH.exec(path)
   if (patch)
@@ -64,22 +108,14 @@ export function parseWikiPath(path: string): WikiPageRef {
 }
 
 /**
- * The backend lists every page of every imported Data Dragon version (10 × ~1100).
- * The index keeps catalog facts of the latest version plus patch notes and other pages;
- * older versions stay reachable through links and search.
+ * The index lists one page per catalog entity plus patch notes and other pages;
+ * patch-history sub-pages stay reachable through links and search.
  */
 export function normalizeWikiIndex(paths: Readonly<WikiIndexResponse>): WikiIndex {
-  const refs = paths.map(parseWikiPath)
-  const versions = refs.filter((ref) => ref.kind === 'fact').map((ref) => ref.version!)
-  const latestVersion = versions.sort(compareVersions)[versions.length - 1] ?? null
-  const locale = refs.find((ref) => ref.version === latestVersion && ref.locale)?.locale ?? null
-  const pages = refs.filter(
-    (ref) =>
-      ref.kind === 'patch' ||
-      ref.kind === 'other' ||
-      (ref.kind === 'fact' && ref.version === latestVersion),
-  )
-  return { pages, latestVersion, locale }
+  const pages = paths
+    .map(parseWikiPath)
+    .filter((ref) => ref.kind === 'patch' || ref.kind === 'other' || ref.kind === 'fact')
+  return { pages }
 }
 
 /** Parses the catalog index page ("- [Bel'Veth](champions/Belveth.md)") into slug → name. */
@@ -89,28 +125,21 @@ export function parseCatalogTitles(html: string, base: string): Map<string, stri
   for (const anchor of doc.querySelectorAll('a[href]')) {
     const href = anchor.getAttribute('href') ?? ''
     const name = anchor.textContent?.trim()
-    if (name && /^[\w-]+\/[^/]+\.md$/.test(href)) titles.set(`${base}/${href}`, name)
+    if (name && /^(?:classic\/)?[\w-]+\/[^/]+\.md$/.test(href)) titles.set(`${base}/${href}`, name)
   }
   return titles
 }
 
-export function normalizeChampions(
-  ids: Readonly<ChampionsResponse>,
-  version: string | null,
-  locale: string | null,
-): Champion[] {
+export function normalizeChampions(ids: Readonly<ChampionsResponse>): Champion[] {
   return ids.map((id) => ({
     id,
     name: prettifySlug(id),
     tags: [],
-    page: version && locale ? `facts/${version}/${locale}/champions/${id}.md` : undefined,
+    page: `facts/champions/${id}.md`,
   }))
 }
 
-/**
- * Search returns the same section once per Data Dragon version; keep the best-scoring,
- * newest occurrence of each (page, section) so results are not ten copies of Ahri.
- */
+/** Keeps the best-scoring occurrence of each (page, section). */
 export function normalizeSearch(hits: readonly SearchHitResponse[]): SearchHit[] {
   const best = new Map<string, SearchHit>()
   for (const hit of hits) {
@@ -125,7 +154,7 @@ export function normalizeSearch(hits: readonly SearchHitResponse[]): SearchHit[]
       score: hit.score,
       version: ref.kind === 'fact' ? ref.version : undefined,
     }
-    const key = `${ref.group ?? ref.kind}|${hit.path.split('/').pop()}|${hit.heading}`
+    const key = `${canonicalWikiPath(hit.path)}|${hit.heading}`
     const current = best.get(key)
     if (
       !current ||

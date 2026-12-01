@@ -37,7 +37,7 @@ export const TITLE_MAX_LENGTH = 200
 /** `GET /api/wiki` → wiki-relative Markdown paths. */
 export type WikiIndexResponse = string[]
 
-/** `GET /api/champions` → Data Dragon champion ids of the latest version. */
+/** `GET /api/champions` → Data Dragon champion ids with a catalog page. */
 export type ChampionsResponse = string[]
 
 /** `GET /api/search` */
@@ -83,7 +83,10 @@ export interface Turn {
 
 /* ---------- UI models ---------- */
 
-export type PageKind = 'fact' | 'patch' | 'index' | 'other'
+export type PageKind = 'fact' | 'history' | 'patch' | 'index' | 'other'
+
+/** Data mode of catalog data: "" = base data files, "classic" = League Classic files. */
+export type DataMode = '' | 'classic'
 
 export interface WikiPageRef {
   /** Wiki-relative path, passed to `/api/wiki/{page}`. */
@@ -92,15 +95,17 @@ export interface WikiPageRef {
   kind: PageKind
   /** Group key: catalog kind ("champions", "items"…) or "patches". */
   group?: string
-  /** Data Dragon version for catalog facts, game patch for patch notes. */
+  /** Catalog entity id, for catalog pages and their patch-history sub-pages. */
+  id?: string
+  /** Data mode of catalog pages under `facts/classic/`. */
+  mode?: DataMode
+  /** Game patch for patch notes; Data Dragon version only for legacy per-version paths. */
   version?: string
   locale?: string
 }
 
 export interface WikiIndex {
   pages: WikiPageRef[]
-  latestVersion: string | null
-  locale: string | null
 }
 
 export interface Champion {
@@ -108,7 +113,7 @@ export interface Champion {
   name: string
   title?: string
   tags: string[]
-  /** Wiki page of the champion in the latest Data Dragon version. */
+  /** Canonical wiki page of the champion (live Data Dragon data). */
   page?: string
 }
 
@@ -118,7 +123,7 @@ export interface SearchHit {
   section?: string
   snippet: string
   score: number
-  /** Data Dragon version, for catalog facts only. */
+  /** Data Dragon version, only for legacy per-version catalog paths. */
   version?: string
 }
 
@@ -159,16 +164,64 @@ export interface HistoryTrack {
   entries: HistoryEntry[]
 }
 
+export interface EntityMedia {
+  /** "communitydragon" (game client art) or "ddragon". */
+  source?: string
+  patch?: string
+  icon?: string | null
+  /** Item icon from the game client, used when the Data Dragon one is missing. */
+  fallback_icon?: string | null
+  splash?: string
+  /** Skin number of the splash (League Classic variants use their "Classic …" skin). */
+  splash_skin?: string
+  skins?: Record<
+    string,
+    { name?: string; splash?: string | null; loading?: string | null; tile?: string | null }
+  >
+  /** Ability icons by slot (P, Q, W, E, R). */
+  abilities?: Record<string, string>
+}
+
 export interface Entity {
   kind: EntityKind
   id: string
   name: string
   locale: string
+  mode?: DataMode
+  /** "Standard" or "League Classic". */
+  game_mode?: string
+  /** Game modes listing this exact entry (summoners-rift, aram, arena, league-classic). */
+  game_modes?: string[]
   current: {
+    /** Data Dragon version of `facts`: the live one when the entity exists in it. */
     version: string
     latest_catalog: string
+    /** Data Dragon version live on `realm` (latest import when that version is missing). */
+    live_version?: string | null
+    realm?: string | null
     path: string
+    /** CommunityDragon patch whose game data filled the ability values. */
+    game_patch?: string | null
+    media?: EntityMedia
     facts: Record<string, unknown>
   }
   history: HistoryTrack[]
+}
+
+/* ---------- Game modes (`GET /api/modes`) ---------- */
+
+export interface ModeEntity {
+  id: string
+  name: string
+  mode: DataMode
+  /** Wiki page path of the entity. */
+  path: string
+}
+
+export interface GameModeTree {
+  /** "summoners-rift", "aram", "arena", "league-classic" or "other". */
+  id: string
+  name: string
+  map_id: string
+  groups: Partial<Record<EntityKind, ModeEntity[]>>
 }

@@ -1,11 +1,17 @@
 import { defineStore } from 'pinia'
 import { computed, shallowRef } from 'vue'
 
-import { parseCatalogTitles, parseWikiPath } from '@/api/normalize'
+import {
+  CATALOG_INDEX,
+  canonicalWikiPath,
+  parseCatalogTitles,
+  parseWikiPath,
+} from '@/api/normalize'
 import type { WikiPageRef } from '@/api/types'
 import { listWikiPages, readWikiPage } from '@/api/wiki'
 import { useResource } from '@/composables/useResource'
 import { routeForPath } from '@/utils/entityRoutes'
+import { useModesStore } from './modes'
 
 /** Codex sections, in display order. */
 const GROUPS: Array<{ key: string; label: string }> = [
@@ -22,11 +28,9 @@ const loose = (value: string) => basename(value).replace(/[^\p{L}\p{N}]+/gu, '')
 
 export const useWikiStore = defineStore('wiki', () => {
   const index = useResource(listWikiPages)
+  const modes = useModesStore()
   /** Display names from the catalog index page ("Belveth" → "Bel'Veth", "1001" → "Boots"). */
   const titles = shallowRef<ReadonlyMap<string, string>>(new Map())
-
-  const latestVersion = computed(() => index.data.value?.latestVersion ?? null)
-  const locale = computed(() => index.data.value?.locale ?? null)
 
   const pages = computed<WikiPageRef[]>(() =>
     (index.data.value?.pages ?? []).map((page) => ({
@@ -63,31 +67,22 @@ export const useWikiStore = defineStore('wiki', () => {
   })
 
   async function loadTitles() {
-    const version = latestVersion.value
-    if (!version || !locale.value || titles.value.size) return
-    const base = `facts/${version}/${locale.value}`
+    if (titles.value.size || !index.data.value?.pages.some((page) => page.kind === 'fact')) return
     try {
-      titles.value = parseCatalogTitles(await readWikiPage(`${base}/index.md`), base)
+      titles.value = parseCatalogTitles(await readWikiPage(CATALOG_INDEX), 'facts')
     } catch {
       // Titles are cosmetic: pages keep their file-derived names.
     }
   }
 
   async function load(force = false) {
-    await index.load(force)
+    await Promise.all([index.load(force), modes.load(force)])
     await loadTitles()
-  }
-
-  /** Same page in the latest catalog, e.g. an older-version source of a chat answer. */
-  function latestEquivalent(slug: string): string | undefined {
-    const ref = parseWikiPath(slug)
-    if (ref.kind !== 'fact' || !latestVersion.value || !locale.value) return undefined
-    return `facts/${latestVersion.value}/${locale.value}/${ref.group}/${slug.split('/').pop()}`
   }
 
   /** Maps a loose link target ("Ahri", "ahri.md") onto a known page; falls back to the target. */
   function resolveSlug(target: string): string {
-    if (bySlug.value.has(target) || target.includes('/')) return target
+    if (bySlug.value.has(target) || target.includes('/')) return canonicalWikiPath(target)
     for (const normalize of [basename, loose]) {
       const wanted = normalize(target)
       const match = pages.value.find(
@@ -100,25 +95,41 @@ export const useWikiStore = defineStore('wiki', () => {
     return target
   }
 
-  /** Entity profile for current catalog facts, raw reader for everything else. */
+  /** Entity profile for catalog pages (readable or legacy paths), raw reader otherwise. */
   function routeFor(slug: string) {
-    return routeForPath(slug, latestVersion.value)
+    return routeForPath(slug, (path) => modes.entityAt(path))
   }
 
   function describe(slug: string): WikiPageRef {
-    const known = bySlug.value.get(slug)
-    if (known) return known
+    const canonical = canonicalWikiPath(slug)
+    const known = bySlug.value.get(canonical)
     const ref = parseWikiPath(slug)
-    const equivalent = latestEquivalent(slug)
-    return { ...ref, title: (equivalent && titles.value.get(equivalent)) ?? ref.title }
+    const entity = modes.entityAt(canonical) ?? modes.entityOfHistory(canonical)
+    const name = (path: string) => modes.titles.get(path) ?? titles.value.get(path)
+    if (entity) {
+      const page = modes.pathOf(entity.kind, entity.id, entity.mode) ?? canonical
+      const title = name(page) ?? ref.title
+      return {
+        ...ref,
+        id: entity.id,
+        mode: entity.mode,
+        group: entity.kind,
+        slug,
+        title: ref.kind === 'history' ? `${title} · Cronologia` : title,
+      }
+    }
+    if (known) return { ...known, slug, version: ref.version, locale: ref.locale }
+    const history = ref.kind === 'history' && name(`facts/${ref.group}/${ref.id}.md`)
+    return {
+      ...ref,
+      title: history ? `${history} · Cronologia` : (name(canonical) ?? ref.title),
+    }
   }
 
   return {
     pages,
     groups,
     titles,
-    latestVersion,
-    locale,
     status: index.status,
     error: index.error,
     load,

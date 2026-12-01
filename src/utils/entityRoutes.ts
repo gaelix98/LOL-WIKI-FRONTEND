@@ -1,7 +1,10 @@
 import type { RouteLocationRaw } from 'vue-router'
 
-import { parseWikiPath } from '@/api/normalize'
-import type { EntityKind } from '@/api/types'
+import { canonicalWikiPath, parseWikiPath } from '@/api/normalize'
+import type { DataMode, EntityKind } from '@/api/types'
+
+/** Query parameter selecting League Classic data (its items reuse the standard IDs). */
+export const MODE_QUERY = 'modalita'
 
 /** Italian URL segment ↔ API kind. */
 export const KIND_SLUGS: Record<EntityKind, string> = {
@@ -32,19 +35,45 @@ export function isEntityKind(value: string | undefined): value is EntityKind {
   return !!value && value in KIND_SLUGS
 }
 
-export function entityRoute(kind: EntityKind, id: string): RouteLocationRaw {
-  return { name: 'entity', params: { kind: KIND_SLUGS[kind], id } }
+export function entityRoute(kind: EntityKind, id: string, mode: DataMode = ''): RouteLocationRaw {
+  return {
+    name: 'entity',
+    params: { kind: KIND_SLUGS[kind], id },
+    ...(mode ? { query: { [MODE_QUERY]: mode } } : {}),
+  }
+}
+
+export function modeFromQuery(value: unknown): DataMode {
+  return value === 'classic' ? 'classic' : ''
+}
+
+/** Wiki page of an entity: `facts/[classic/]<kind>/<id>.md`. */
+export function entityPagePath(kind: EntityKind, id: string, mode: DataMode = ''): string {
+  return `facts/${mode ? `${mode}/` : ''}${kind}/${id}.md`
+}
+
+export interface EntityRef {
+  kind: EntityKind
+  id: string
+  mode: DataMode
 }
 
 /**
- * Where a wiki path should open: catalog facts of the latest version open the entity
- * profile (current state + history); anything else, including the exact older-version
- * evidence cited by answers, opens the raw page reader.
+ * Where a wiki path should open: catalog pages open the entity profile (live state + history),
+ * including citations of the legacy per-version layout whose pages were merged into one;
+ * anything else (patch notes, patch-history sub-pages…) opens the raw page reader.
+ * Item, rune and summoner spell pages are named after their name (`facts/items/cloak-of-agility.md`),
+ * so `resolve` maps such paths to their entity; ID-based paths are parsed directly.
  */
-export function routeForPath(path: string, latestVersion: string | null): RouteLocationRaw {
+export function routeForPath(
+  path: string,
+  resolve?: (path: string) => EntityRef | undefined,
+): RouteLocationRaw {
+  const known = resolve?.(path)
+  if (known) return entityRoute(known.kind, known.id, known.mode)
   const ref = parseWikiPath(path)
-  if (ref.kind === 'fact' && ref.version === latestVersion && isEntityKind(ref.group)) {
-    return entityRoute(ref.group, path.split('/').pop()!.replace(/\.md$/, ''))
+  if (ref.kind === 'fact' && ref.id && isEntityKind(ref.group)) {
+    return entityRoute(ref.group, ref.id, ref.mode ?? '')
   }
-  return { name: 'wiki', params: { page: path } }
+  return { name: 'wiki', params: { page: canonicalWikiPath(path) } }
 }

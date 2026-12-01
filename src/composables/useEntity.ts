@@ -1,14 +1,15 @@
 import { shallowReadonly, shallowRef, toValue, watch, type MaybeRefOrGetter } from 'vue'
 
 import { getEntity } from '@/api/entities'
-import type { Entity, EntityKind } from '@/api/types'
+import type { DataMode, Entity, EntityKind } from '@/api/types'
 import { ApiError } from '@/api/client'
 import { toMessage } from './useResource'
 
-/** Loads an entity profile, refetching (and cancelling) when kind/id change. */
+/** Loads an entity profile, refetching (and cancelling) when kind/id/mode change. */
 export function useEntity(
   kind: MaybeRefOrGetter<EntityKind | undefined>,
   id: MaybeRefOrGetter<string>,
+  mode: MaybeRefOrGetter<DataMode> = '',
 ) {
   const entity = shallowRef<Entity | null>(null)
   const loading = shallowRef(false)
@@ -16,8 +17,8 @@ export function useEntity(
   const attempt = shallowRef(0)
 
   watch(
-    [() => toValue(kind), () => toValue(id), attempt],
-    async ([currentKind, currentId], _previous, onCleanup) => {
+    [() => toValue(kind), () => toValue(id), () => toValue(mode), attempt],
+    async ([currentKind, currentId, currentMode], _previous, onCleanup) => {
       const controller = new AbortController()
       onCleanup(() => controller.abort())
       entity.value = null
@@ -28,7 +29,7 @@ export function useEntity(
       }
       loading.value = true
       try {
-        entity.value = await getEntity(currentKind, currentId, controller.signal)
+        entity.value = await getEntity(currentKind, currentId, currentMode, controller.signal)
       } catch (reason) {
         if (controller.signal.aborted) return
         error.value =

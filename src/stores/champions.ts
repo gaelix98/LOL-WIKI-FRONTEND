@@ -14,7 +14,7 @@ export const useChampionsStore = defineStore('champions', () => {
   const dragon = useDataDragon()
 
   const champions = computed<Champion[]>(() =>
-    normalizeChampions(ids.data.value ?? [], wiki.latestVersion, wiki.locale)
+    normalizeChampions(ids.data.value ?? [])
       .map((champion) => {
         const info = dragon.infoFor(champion.id)
         return {

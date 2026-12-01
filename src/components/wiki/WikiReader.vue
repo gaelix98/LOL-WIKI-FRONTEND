@@ -39,18 +39,14 @@ const GROUP_LABELS: Record<string, string> = {
 const page = computed(() => wiki.describe(props.slug))
 const title = computed(() => heading.value ?? page.value.title)
 const eyebrow = computed(() => {
-  const { group, kind, version } = page.value
+  const { group, kind } = page.value
   const label = (group && GROUP_LABELS[group]) ?? 'Codex'
-  return kind === 'fact' && version ? `${label} · Data Dragon ${version}` : label
+  return kind === 'history' ? `${label} · Cronologia` : label
 })
-const isOutdated = computed(
-  () =>
-    page.value.kind === 'fact' && !!wiki.latestVersion && page.value.version !== wiki.latestVersion,
-)
 const profile = computed(() => {
-  const { kind, group } = page.value
-  return kind === 'fact' && isEntityKind(group)
-    ? entityRoute(group, props.slug.split('/').pop()!.replace(/\.md$/, ''))
+  const { kind, group, id, mode } = page.value
+  return (kind === 'fact' || kind === 'history') && id && isEntityKind(group)
+    ? entityRoute(group, id, mode ?? '')
     : null
 })
 
@@ -112,8 +108,8 @@ function askAboutPage() {
       </div>
       <p v-if="profile" class="reader__outdated">
         {{
-          isOutdated
-            ? `Pagina dati di una versione precedente (${page.version}).`
+          page.kind === 'history'
+            ? 'Cronologia completa delle versioni Data Dragon e delle patch di gioco.'
             : 'Questa è la pagina dati grezza.'
         }}
         <RouterLink :to="profile">Apri la scheda con stato attuale e storico</RouterLink>

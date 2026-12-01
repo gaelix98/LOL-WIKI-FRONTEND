@@ -18,6 +18,29 @@ const SEGMENT_LABELS: Record<string, string> = {
   total: 'Totale',
   sell: 'Vendita',
   purchasable: 'Acquistabile',
+  Key: 'Chiave',
+  Resource: 'Risorsa',
+  Ratings: 'Valutazioni',
+  Skins: 'Skin',
+  Lore: 'Storia',
+  'Ally tips': 'Consigli (giocando con)',
+  'Enemy tips': 'Consigli (giocando contro)',
+  'Spell ID': 'ID abilità',
+  'Max rank': 'Livello massimo',
+  Range: 'Gittata',
+  Tooltip: 'Descrizione dettagliata',
+  'Level up': 'Aumento di livello',
+  'Effect values': 'Valori effetto',
+  Ratios: 'Rapporti',
+  Image: 'Immagine',
+  Icon: 'Icona',
+  Slot: 'Slot',
+  Summary: 'Sintesi',
+  Plaintext: 'Descrizione breve',
+  'Builds into': 'Si combina in',
+  Depth: 'Profondità ricetta',
+  'Parent skin': 'Skin base',
+  Chromas: 'Chroma',
 }
 
 /** Champion base stats, paired with their per-level growth like on the LoL wiki. */
@@ -81,8 +104,15 @@ export const MAP_LABELS: Record<string, string> = {
   '11': 'Landa degli evocatori',
   '12': 'Abisso ululante',
   '21': 'Nexus Blitz',
+  '22': 'Teamfight Tactics',
   '30': 'Arena',
   '33': 'Swarm',
+  '453': 'Landa classica (League Classic)',
+}
+
+/** Map label, or the bare Data Dragon map id when no name is known. */
+export function mapLabel(id: string): string {
+  return MAP_LABELS[id] ?? `Mappa ${id}`
 }
 
 export const MODE_LABELS: Record<string, string> = {
@@ -155,4 +185,76 @@ export function formatValue(value: unknown): string {
 /** Long prose values get a word diff instead of a before → after pair. */
 export function isProse(value: unknown): value is string {
   return typeof value === 'string' && value.length > 40
+}
+
+export type TooltipSegment = { text: string; missing?: false } | { text: string; missing: true }
+
+/** Placeholders that append optional text (mode modifiers), not numeric values. */
+const APPEND_PLACEHOLDERS = new Set(['spellmodifierdescriptionappend'])
+
+/**
+ * Splits a Data Dragon tooltip on the placeholders the backend could not resolve
+ * (`{{ basedamage }}`: values Riot does not publish), so they can be marked, not invented.
+ */
+export function splitTooltip(text: string): TooltipSegment[] {
+  const segments: TooltipSegment[] = []
+  let last = 0
+  for (const match of text.matchAll(/\{\{\s*([^{}]+?)\s*\}\}/g)) {
+    if (match.index > last) segments.push({ text: text.slice(last, match.index) })
+    if (!APPEND_PLACEHOLDERS.has(match[1]!.toLowerCase()))
+      segments.push({ text: match[1]!, missing: true })
+    last = match.index + match[0].length
+  }
+  if (last < text.length) segments.push({ text: text.slice(last) })
+  return segments
+}
+
+/** Data Dragon `info` ratings (0–10). */
+export const RATING_LABELS: Record<string, string> = {
+  attack: 'Attacco',
+  defense: 'Difesa',
+  magic: 'Magia',
+  difficulty: 'Difficoltà',
+}
+
+export interface SkinFacts {
+  Name: string
+  Chromas: boolean
+  'Parent skin'?: number
+}
+
+export interface SkinGroup {
+  num: string
+  name: string
+  chromas: string[]
+}
+
+/** Skins with their chromas (entries with a parent skin) nested under the parent. */
+export function groupSkins(skins: Record<string, SkinFacts>): SkinGroup[] {
+  const groups = new Map<string, SkinGroup>()
+  const orphans: Array<[string, SkinFacts]> = []
+  for (const [num, skin] of Object.entries(skins)) {
+    if (skin['Parent skin'] === undefined) groups.set(num, { num, name: skin.Name, chromas: [] })
+    else orphans.push([num, skin])
+  }
+  for (const [num, skin] of orphans) {
+    const parent = groups.get(String(skin['Parent skin']))
+    if (parent) parent.chromas.push(skin.Name)
+    else groups.set(num, { num, name: skin.Name, chromas: [] })
+  }
+  return [...groups.values()].sort((a, b) => Number(a.num) - Number(b.num))
+}
+
+/** Optional item fields shown in the details box, in display order. */
+export const ITEM_DETAIL_LABELS: Record<string, string> = {
+  Depth: 'Livello ricetta',
+  Group: 'Gruppo',
+  Stacks: 'Cariche',
+  Consumed: 'Consumabile',
+  'Consume on full': 'Consumato a pieno',
+  'In store': 'In negozio',
+  Hidden: 'Nascosto',
+  'Required champion': 'Campione richiesto',
+  'Required ally': 'Alleato richiesto',
+  'Special recipe': 'Ricetta speciale',
 }

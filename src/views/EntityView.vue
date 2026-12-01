@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 import ChampionState from '@/components/entity/ChampionState.vue'
 import EntityHeader from '@/components/entity/EntityHeader.vue'
@@ -14,10 +14,11 @@ import { useDataDragon } from '@/composables/useDataDragon'
 import { useEntity } from '@/composables/useEntity'
 import { useChatStore } from '@/stores/chat'
 import { useWikiStore } from '@/stores/wiki'
-import { kindFromSlug } from '@/utils/entityRoutes'
+import { kindFromSlug, modeFromQuery, MODE_QUERY } from '@/utils/entityRoutes'
 
 const props = defineProps<{ kind: string; id: string }>()
 
+const route = useRoute()
 const router = useRouter()
 const chat = useChatStore()
 const wiki = useWikiStore()
@@ -25,11 +26,14 @@ const dragon = useDataDragon()
 void wiki.load()
 
 const apiKind = computed(() => kindFromSlug(props.kind))
-const { entity, loading, error, reload } = useEntity(apiKind, () => props.id)
+const mode = computed(() => modeFromQuery(route.query[MODE_QUERY]))
+const { entity, loading, error, reload } = useEntity(apiKind, () => props.id, mode)
 
-/** Italian title and roles for champions; the wiki stores en_US data. */
+/** Italian title and roles for standard champions; the wiki stores en_US data. */
 const italian = computed(() =>
-  entity.value?.kind === 'champions' ? dragon.infoFor(entity.value.id) : undefined,
+  entity.value?.kind === 'champions' && !entity.value.mode
+    ? dragon.infoFor(entity.value.id)
+    : undefined,
 )
 const subtitle = computed(
   () => italian.value?.title ?? (entity.value?.current.facts.Title as string | undefined),
@@ -74,12 +78,22 @@ function ask() {
         <EntityHeader :entity="entity" :subtitle="subtitle" :tags="tags" @ask="ask" />
 
         <div class="entity-view__state-body">
-          <ChampionState v-if="entity.kind === 'champions'" :facts="entity.current.facts" />
+          <ChampionState
+            v-if="entity.kind === 'champions'"
+            :facts="entity.current.facts"
+            :id="entity.id"
+            :name="entity.name"
+            :version="entity.current.version"
+            :media="entity.current.media"
+            :game-patch="entity.current.game_patch"
+          />
           <ItemState
             v-else-if="entity.kind === 'items'"
             :facts="entity.current.facts"
             :version="entity.current.version"
             :locale="entity.locale"
+            :mode="entity.mode ?? ''"
+            :game-modes="entity.game_modes ?? []"
           />
           <GenericState v-else :facts="entity.current.facts" />
         </div>

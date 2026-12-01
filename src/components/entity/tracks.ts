@@ -25,13 +25,24 @@ const TRACKS: Record<string, TrackMeta> = {
     empty: (first, last) => `Nessuna menzione nelle note delle patch ${range(first, last)}.`,
   },
   ddragon: {
-    label: 'Dati di gioco',
+    label: 'Dati Data Dragon',
     order: 1,
     heading: (version) => `Data Dragon ${version}`,
     describe: (first, last) =>
       `Differenze calcolate automaticamente tra le versioni Data Dragon importate (${range(first, last)}). ` +
       'Numeri e testi sono quelli ufficiali; le versioni Data Dragon non coincidono con la numerazione delle patch.',
     empty: (first, last) => `Nessuna differenza nei dati tra le versioni ${range(first, last)}.`,
+  },
+  game_data: {
+    label: 'Valori abilità',
+    order: 2,
+    heading: (version) => `Patch di gioco ${version} (CommunityDragon)`,
+    describe: (first, last) =>
+      `Valori delle abilità dai dati di gioco (CommunityDragon) confrontati tra le patch importate (${range(first, last)}).`,
+    empty: (first, last) =>
+      first
+        ? `Nessuna variazione dei valori tra le patch ${range(first, last)}.`
+        : 'Dati di gioco non importati: esegui lolwiki sync-game-data.',
   },
 }
 

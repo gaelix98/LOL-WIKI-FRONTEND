@@ -59,7 +59,12 @@ export interface EntityArt {
 }
 
 /** Art for a catalog entity at the exact Data Dragon version of the facts shown. */
-export function entityArt(kind: string, id: string, version: string): EntityArt {
+export function entityArt(
+  kind: string,
+  id: string,
+  version: string,
+  facts: Record<string, unknown> = {},
+): EntityArt {
   if (!ENABLED) return {}
   const base = `${CDN}/cdn/${version}/img`
   switch (kind) {
@@ -72,9 +77,28 @@ export function entityArt(kind: string, id: string, version: string): EntityArt 
       return { icon: `${base}/item/${id}.png` }
     case 'summoner-spells':
       return { icon: `${base}/spell/${id}.png` }
+    case 'runes':
+      return typeof facts.Icon === 'string' ? { icon: `${CDN}/cdn/img/${facts.Icon}` } : {}
     default:
       return {}
   }
+}
+
+/** Ability icon (`img/spell` or `img/passive`) from the image file named in the facts. */
+export function abilityIcon(version: string, file: unknown, passive = false): string | undefined {
+  if (!ENABLED || typeof file !== 'string' || !file) return undefined
+  return `${CDN}/cdn/${version}/img/${passive ? 'passive' : 'spell'}/${file}`
+}
+
+/** Loading-screen art of a skin; chromas have none (Riot docs). */
+export function skinArt(id: string, num: string): string | undefined {
+  return ENABLED ? `${CDN}/cdn/img/champion/loading/${id}_${num}.jpg` : undefined
+}
+
+export function itemIcon(version: string, id: string, mode = ''): string | undefined {
+  return ENABLED
+    ? `${CDN}/cdn/${version}/img/${mode ? `mode/${mode}/` : ''}item/${id}.png`
+    : undefined
 }
 
 export function useDataDragon() {

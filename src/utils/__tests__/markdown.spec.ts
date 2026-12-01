@@ -30,11 +30,26 @@ describe('sanitizeHtml', () => {
   it('resolves relative wiki links against the current page and isolates external ones', () => {
     const html = sanitizeHtml(
       '<a href="1001.md">Boots</a><a href="../runes/8005.md">Rune</a><a href="https://x.dev">X</a>',
-      'facts/16.23.1/en_US/items/3006.md',
+      'facts/items/3006.md',
     )
-    expect(html).toContain('data-wiki-target="facts/16.23.1/en_US/items/1001.md"')
-    expect(html).toContain('data-wiki-target="facts/16.23.1/en_US/runes/8005.md"')
+    expect(html).toContain('data-wiki-target="facts/items/1001.md"')
+    expect(html).toContain('data-wiki-target="facts/runes/8005.md"')
     expect(html).toContain('rel="noopener noreferrer"')
+  })
+
+  it('resolves links between catalog pages, history sub-pages and patch notes', () => {
+    const page = sanitizeHtml(
+      '<a href="Ahri/patch-history.md">H</a><a href="../../knowledge/patches/26.23.md">P</a>',
+      'facts/champions/Ahri.md',
+    )
+    expect(page).toContain('data-wiki-target="facts/champions/Ahri/patch-history.md"')
+    expect(page).toContain('data-wiki-target="knowledge/patches/26.23.md"')
+    const history = sanitizeHtml(
+      '<a href="../Ahri.md">O</a><a href="../../../knowledge/patches/26.23.md">P</a>',
+      'facts/champions/Ahri/patch-history.md',
+    )
+    expect(history).toContain('data-wiki-target="facts/champions/Ahri.md"')
+    expect(history).toContain('data-wiki-target="knowledge/patches/26.23.md"')
   })
 })
 

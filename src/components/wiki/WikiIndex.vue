@@ -4,17 +4,28 @@ import { mdiChevronDown, mdiMagnify } from '@mdi/js'
 
 import HexLoader from '@/components/hextech/HexLoader.vue'
 import { useWikiSearch } from '@/composables/useWikiSearch'
+import { useModesStore } from '@/stores/modes'
 import { useWikiStore } from '@/stores/wiki'
 
 const props = defineProps<{ activeSlug?: string }>()
 
 const wiki = useWikiStore()
+const modes = useModesStore()
 void wiki.load()
+void modes.load()
 
 const { query, hits, searching, error: searchError } = useWikiSearch()
 
 /** Large sections (863 items…) start closed and only render when opened. */
-const expanded = reactive(new Set<string>(['patches', 'champions']))
+const expanded = reactive(
+  new Set<string>(['patches', 'summoners-rift', 'summoners-rift:champions']),
+)
+
+/** Catalog pages are browsed through the game-mode tree; the flat list keeps the rest. */
+const CATALOG_GROUPS = new Set(['champions', 'items', 'runes', 'summoner-spells'])
+const pageGroups = computed(() => wiki.groups.filter((group) => !CATALOG_GROUPS.has(group.key)))
+const modeCount = (mode: { groups: Array<{ items: unknown[] }> }) =>
+  mode.groups.reduce((total, group) => total + group.items.length, 0)
 
 const trimmedQuery = computed(() => (query.value ?? '').trim().toLocaleLowerCase('it'))
 const isSearching = computed(() => trimmedQuery.value.length > 0)
@@ -53,7 +64,6 @@ function toggle(group: string) {
 
 const linkTo = (slug: string) => wiki.routeFor(slug)
 const isActive = (slug: string) => props.activeSlug === slug
-const isLatest = (version?: string) => !version || version === wiki.latestVersion
 </script>
 
 <template>
@@ -109,7 +119,7 @@ const isLatest = (version?: string) => !version || version === wiki.latestVersio
                 <span v-if="hit.section" class="row__section">· {{ hit.section }}</span>
               </span>
               <span v-if="hit.snippet" class="row__snippet">{{ hit.snippet }}</span>
-              <span v-if="!isLatest(hit.version)" class="row__version">v{{ hit.version }}</span>
+              <span v-if="hit.version" class="row__version">v{{ hit.version }}</span>
             </span>
           </RouterLink>
         </div>
@@ -136,7 +146,7 @@ const isLatest = (version?: string) => !version || version === wiki.latestVersio
           Il Codex è vuoto. Importa i dati con <code>lolwiki sync-catalog</code>.
         </p>
 
-        <div v-for="group in wiki.groups" :key="group.key" class="group">
+        <div v-for="group in pageGroups" :key="group.key" class="group">
           <button
             type="button"
             class="group__head"
@@ -164,6 +174,62 @@ const isLatest = (version?: string) => !version || version === wiki.latestVersio
               <span class="row__gem" aria-hidden="true" />
               <span class="row__title">{{ page.title }}</span>
             </RouterLink>
+          </div>
+        </div>
+
+        <!-- Catalog tree: game mode → champions / items / runes / summoner spells -->
+        <p v-if="modes.status === 'error'" class="codex__note codex__note--error">
+          {{ modes.error }}
+        </p>
+        <div v-for="mode in modes.sections" :key="mode.id" class="group group--mode">
+          <button
+            type="button"
+            class="group__head"
+            :aria-expanded="expanded.has(mode.id)"
+            @click="toggle(mode.id)"
+          >
+            <VIcon
+              :icon="mdiChevronDown"
+              size="16"
+              class="group__chevron"
+              :class="{ 'group__chevron--closed': !expanded.has(mode.id) }"
+            />
+            {{ mode.label }}
+            <span class="group__count">({{ modeCount(mode) }})</span>
+          </button>
+          <div v-if="expanded.has(mode.id)" class="subgroups">
+            <div v-for="sub in mode.groups" :key="sub.key">
+              <button
+                type="button"
+                class="group__head group__head--sub"
+                :aria-expanded="expanded.has(sub.key)"
+                :disabled="!sub.items.length"
+                @click="toggle(sub.key)"
+              >
+                <VIcon
+                  :icon="mdiChevronDown"
+                  size="14"
+                  class="group__chevron"
+                  :class="{ 'group__chevron--closed': !expanded.has(sub.key) }"
+                />
+                {{ sub.label }}
+                <span class="group__count">({{ sub.items.length }})</span>
+              </button>
+              <div v-if="expanded.has(sub.key)">
+                <RouterLink
+                  v-for="item in sub.items"
+                  :key="item.path"
+                  :to="linkTo(item.path)"
+                  class="row row--nested"
+                  :class="{ 'row--active': isActive(item.path) }"
+                  :aria-current="isActive(item.path) ? 'page' : undefined"
+                  :title="`ID ${item.id}`"
+                >
+                  <span class="row__gem" aria-hidden="true" />
+                  <span class="row__title">{{ item.name }}</span>
+                </RouterLink>
+              </div>
+            </div>
           </div>
         </div>
       </template>
@@ -245,6 +311,22 @@ const isLatest = (version?: string) => !version || version === wiki.latestVersio
 }
 .group__chevron--closed {
   transform: rotate(-90deg);
+}
+.group--mode .group__head:not(.group__head--sub) {
+  border-top: 1px solid rgba(70, 55, 20, 0.45);
+}
+.group__head--sub {
+  padding: 6px 14px 6px 26px;
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+  color: var(--hx-text-muted);
+}
+.group__head--sub:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.row--nested {
+  padding-left: 36px;
 }
 
 .row {

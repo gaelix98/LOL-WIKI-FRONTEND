@@ -28,7 +28,7 @@ const sources = computed(() =>
     return {
       ...source,
       title: page.title,
-      detail: page.kind === 'fact' ? `Data Dragon ${page.version}` : undefined,
+      detail: page.kind === 'fact' && page.version ? `Data Dragon ${page.version}` : undefined,
     }
   }),
 )

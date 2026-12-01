@@ -3,19 +3,20 @@ import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 
 import WikiIndex from '@/components/wiki/WikiIndex.vue'
-import { useWikiStore } from '@/stores/wiki'
-import { kindFromSlug } from '@/utils/entityRoutes'
+import { useModesStore } from '@/stores/modes'
+import { entityPagePath, kindFromSlug, modeFromQuery, MODE_QUERY } from '@/utils/entityRoutes'
 
 const route = useRoute()
-const wiki = useWikiStore()
+const modes = useModesStore()
 
-/** Highlights the page shown in the reader, or the facts page of the open profile. */
+/** Highlights the page shown in the reader, or the catalog page of the open profile. */
 const activeSlug = computed(() => {
   const { name, params } = route
   if (name === 'wiki' && typeof params.page === 'string') return params.page
   const kind = typeof params.kind === 'string' ? kindFromSlug(params.kind) : undefined
-  if (name === 'entity' && kind && wiki.latestVersion && wiki.locale) {
-    return `facts/${wiki.latestVersion}/${wiki.locale}/${kind}/${params.id}.md`
+  if (name === 'entity' && kind && typeof params.id === 'string') {
+    const mode = modeFromQuery(route.query[MODE_QUERY])
+    return modes.pathOf(kind, params.id, mode) ?? entityPagePath(kind, params.id, mode)
   }
   return undefined
 })

@@ -10,15 +10,46 @@ import { KIND_LABELS } from '@/utils/entityRoutes'
 const props = defineProps<{ entity: Entity; subtitle?: string; tags: readonly string[] }>()
 const emit = defineEmits<{ ask: [] }>()
 
-const art = computed(() =>
-  entityArt(props.entity.kind, props.entity.id, props.entity.current.version),
-)
+/** Backend-resolved images (client art when imported); Data Dragon patterns as a fallback. */
+const art = computed(() => {
+  const media = props.entity.current.media
+  const fallback = entityArt(
+    props.entity.kind,
+    props.entity.id,
+    props.entity.current.version,
+    props.entity.current.facts,
+  )
+  if (!media) return { ...fallback, iconFallback: undefined }
+  return {
+    icon: media.icon ?? fallback.icon,
+    splash: props.entity.kind === 'champions' ? (media.splash ?? fallback.splash) : undefined,
+    iconFallback: media.fallback_icon ?? undefined,
+  }
+})
 const splashFailed = shallowRef(false)
 const iconFailed = shallowRef(false)
-
-const isOutdated = computed(
-  () => props.entity.current.version !== props.entity.current.latest_catalog,
+const useIconFallback = shallowRef(false)
+const iconSrc = computed(() =>
+  useIconFallback.value && art.value.iconFallback ? art.value.iconFallback : art.value.icon,
 )
+
+function onIconError() {
+  if (!useIconFallback.value && art.value.iconFallback) useIconFallback.value = true
+  else iconFailed.value = true
+}
+
+const modeLabel = computed(() => (props.entity.mode ? ` · ${props.entity.game_mode}` : ''))
+
+/** The entity is missing from the live (or latest) catalog: its facts come from an older version. */
+const isOutdated = computed(
+  () =>
+    props.entity.current.version !==
+    (props.entity.current.live_version ?? props.entity.current.latest_catalog),
+)
+const liveLabel = computed(() => {
+  const { realm, live_version, version } = props.entity.current
+  return realm && live_version === version ? ` · live ${realm.toUpperCase()}` : ''
+})
 const monogram = computed(() =>
   props.entity.name
     .replace(/[^\p{L}\s]/gu, '')
@@ -41,18 +72,19 @@ const monogram = computed(() =>
     <div class="head__inner">
       <span class="head__icon">
         <img
-          v-if="art.icon && !iconFailed"
-          :src="art.icon"
+          v-if="iconSrc && !iconFailed"
+          :src="iconSrc"
           alt=""
           width="88"
           height="88"
-          @error="iconFailed = true"
+          @error="onIconError"
         />
         <span v-else aria-hidden="true">{{ monogram }}</span>
       </span>
       <div class="head__text">
         <p class="hx-eyebrow">
-          {{ KIND_LABELS[entity.kind] }} · Data Dragon {{ entity.current.version }}
+          {{ KIND_LABELS[entity.kind] }}{{ modeLabel }} · Data Dragon {{ entity.current.version
+          }}{{ liveLabel }}
         </p>
         <h1 class="head__name hx-display">{{ entity.name }}</h1>
         <p v-if="subtitle" class="head__subtitle">{{ subtitle }}</p>
@@ -76,8 +108,9 @@ const monogram = computed(() =>
       </div>
     </div>
     <p v-if="isOutdated" class="head__notice">
-      Non è più presente nell'ultimo catalogo ({{ entity.current.latest_catalog }}): mostra lo stato
-      della versione {{ entity.current.version }}.
+      Non è presente nel catalogo live ({{
+        entity.current.live_version ?? entity.current.latest_catalog
+      }}): mostra lo stato della versione {{ entity.current.version }}.
     </p>
   </header>
 </template>
@@ -143,7 +176,8 @@ const monogram = computed(() =>
 }
 .head__text {
   flex: 1 1 280px;
-  min-width: 0;
+  /* Keeps long single-word names whole: the actions wrap below instead of overlapping. */
+  min-width: min(100%, min-content);
 }
 .head__text p {
   margin: 0;
@@ -151,6 +185,7 @@ const monogram = computed(() =>
 .head__name {
   margin: 4px 0 2px;
   font-size: clamp(2rem, 5vw, 3.4rem);
+  overflow-wrap: break-word;
   text-shadow: 0 2px 24px rgba(0, 0, 0, 0.8);
 }
 .head__subtitle {
