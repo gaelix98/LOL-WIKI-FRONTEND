@@ -3,13 +3,15 @@ import { describe, expect, it } from 'vitest'
 import { renderMarkdown, sanitizeHtml, wikiTargetFromHref } from '../markdown'
 
 describe('renderMarkdown', () => {
-  it('links inline citations to their source pages', () => {
+  it('links inline citations to their source pages and section anchors', () => {
     const html = renderMarkdown('Il range è 550 [1]. Cooldown 140 s [1, 2]. Non citato [3].', [
       { number: 1, path: 'facts/16.23.1/en_US/champions/Ahri.md' },
-      { number: 2, path: 'knowledge/patches/26.23.md' },
+      { number: 2, path: 'knowledge/patches/26.23.md', section: 'Champions / Ahri' },
     ])
     expect(html.match(/class="cite"/g)).toHaveLength(3)
     expect(html).toContain('data-wiki-target="facts/16.23.1/en_US/champions/Ahri.md"')
+    expect(html).toContain('data-wiki-target="knowledge/patches/26.23.md#ahri"')
+    expect(html).toContain('title="Fonte 2: Champions / Ahri"')
     expect(html).toContain('[3]') // unknown numbers stay as text
   })
 

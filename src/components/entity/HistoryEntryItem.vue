@@ -14,6 +14,8 @@ const expanded = reactive(new Set<number>())
 const EVENTS: Partial<Record<HistoryEntry['event'], string>> = {
   introduced: 'Nuovo nel catalogo',
   removed: 'Rimosso dal catalogo',
+  current: 'Versione attuale',
+  superseded: 'Versione sostituita da una più recente',
 }
 
 const published = computed(() =>

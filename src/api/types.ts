@@ -53,6 +53,8 @@ export interface SearchHitResponse {
 export interface Source {
   number: number
   path: string
+  /** Heading or scope inside the source page (e.g. "Short summary", "ARAM"). */
+  section?: string | null
 }
 
 export interface Message {
@@ -148,7 +150,7 @@ export interface NoteGroup {
 export interface HistoryEntry {
   /** Data Dragon version or game patch, depending on the track. */
   version: string
-  event: 'introduced' | 'changed' | 'removed' | 'mentioned'
+  event: 'introduced' | 'changed' | 'removed' | 'mentioned' | 'current' | 'superseded'
   path: string | null
   published_at: string | null
   changes: FieldChange[]
@@ -156,7 +158,7 @@ export interface HistoryEntry {
 }
 
 export interface HistoryTrack {
-  /** "ddragon" | "patch_notes"; future sources (e.g. "lore") render generically. */
+  /** "ddragon" | "patch_notes" | "game_data" | "lore"; unknown sources render generically. */
   source: string
   /** Versions or patches checked, oldest first. */
   coverage: string[]

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, shallowRef, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { mdiArrowLeft, mdiCreation } from '@mdi/js'
 
 import { readWikiPage } from '@/api/wiki'
@@ -13,14 +13,16 @@ import { useWikiLinks } from '@/composables/useWikiLinks'
 import { useChatStore } from '@/stores/chat'
 import { useWikiStore } from '@/stores/wiki'
 import { entityRoute, isEntityKind } from '@/utils/entityRoutes'
-import { sanitizeHtml } from '@/utils/markdown'
+import { headingSlug, sanitizeHtml } from '@/utils/markdown'
 
 const props = defineProps<{ slug: string; showBack?: boolean }>()
 
 const wiki = useWikiStore()
 const chat = useChatStore()
+const route = useRoute()
 const router = useRouter()
 const { onClick } = useWikiLinks()
+const bodyRef = useTemplateRef<HTMLElement>('body')
 
 const html = shallowRef('')
 const heading = shallowRef<string | null>(null)
@@ -50,14 +52,43 @@ const profile = computed(() => {
     : null
 })
 
-/** Sanitizes the page and lifts its first <h1> into the reader header. */
+/** Sanitizes the page, lifts its first <h1>, and assigns anchor ids to section headings. */
 function prepare(raw: string) {
   const doc = new DOMParser().parseFromString(sanitizeHtml(raw, props.slug), 'text/html')
   const h1 = doc.body.querySelector('h1')
   heading.value = h1?.textContent?.trim() || null
   h1?.remove()
+  const seen = new Map<string, number>()
+  for (const el of doc.body.querySelectorAll('h2, h3, h4, h5, h6')) {
+    const base = headingSlug(el.textContent?.trim() ?? '')
+    if (!base) continue
+    const count = (seen.get(base) ?? 0) + 1
+    seen.set(base, count)
+    el.id = count === 1 ? base : `${base}-${count}`
+  }
   return doc.body.innerHTML
 }
+
+async function scrollToHash(hash: string) {
+  if (!hash) return
+  await nextTick()
+  const container = bodyRef.value
+  if (!container) return
+  for (const prev of container.querySelectorAll('.reader__target')) {
+    prev.classList.remove('reader__target')
+  }
+  const id = decodeURIComponent(hash.replace(/^#/, ''))
+  const target = Array.from(container.querySelectorAll<HTMLElement>('[id]')).find(
+    (el) => el.id === id,
+  )
+  if (!target) return
+  target.classList.add('reader__target')
+  target.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+watch([html, () => route.hash], ([content, hash]) => {
+  if (content && hash) void scrollToHash(hash)
+})
 
 watch(
   [() => props.slug, attempt],
@@ -129,7 +160,7 @@ function askAboutPage() {
 
     <!-- Content is sanitized with DOMPurify in `prepare()` -->
     <!-- eslint-disable-next-line vue/no-v-html -->
-    <div v-else class="reader__body hx-prose" @click="onClick" v-html="html" />
+    <div v-else ref="body" class="reader__body hx-prose" @click="onClick" v-html="html" />
   </article>
 </template>
 
@@ -189,5 +220,11 @@ function askAboutPage() {
 }
 .reader__body {
   font-size: 1.04rem;
+}
+.reader__body :deep(.reader__target) {
+  scroll-margin-top: 24px;
+  padding-left: 10px;
+  border-left: 3px solid var(--hx-gold-2);
+  background: rgba(200, 170, 110, 0.12);
 }
 </style>

@@ -20,7 +20,9 @@ export function useWikiLinks() {
     const target = anchor?.getAttribute(WIKI_LINK_ATTR)
     if (!target) return
     event.preventDefault()
-    void router.push(wiki.routeFor(wiki.resolveSlug(target)))
+    const [rawPath = '', fragment] = target.split('#', 2)
+    const resolved = wiki.resolveSlug(rawPath)
+    void router.push(wiki.routeFor(fragment ? `${resolved}#${fragment}` : resolved))
   }
 
   return { onClick }

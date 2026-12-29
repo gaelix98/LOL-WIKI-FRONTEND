@@ -8,7 +8,7 @@ import HexFrame from '@/components/hextech/HexFrame.vue'
 import { useWikiLinks } from '@/composables/useWikiLinks'
 import type { ChatMessage } from '@/stores/chat'
 import { useWikiStore } from '@/stores/wiki'
-import { renderMarkdown } from '@/utils/markdown'
+import { renderMarkdown, sectionAnchor } from '@/utils/markdown'
 
 const props = defineProps<{ message: ChatMessage; retryDisabled?: boolean }>()
 const emit = defineEmits<{ retry: [id: string] }>()
@@ -25,10 +25,20 @@ const html = computed(() =>
 const sources = computed(() =>
   props.message.sources.map((source) => {
     const page = wiki.describe(source.path)
+    const anchor = source.section ? sectionAnchor(source.section) : ''
+    const target = anchor ? `${source.path}#${anchor}` : source.path
+    const detail = [
+      source.section || undefined,
+      page.kind === 'fact' && page.version ? `Data Dragon ${page.version}` : undefined,
+    ]
+      .filter(Boolean)
+      .join(' · ')
     return {
       ...source,
       title: page.title,
-      detail: page.kind === 'fact' && page.version ? `Data Dragon ${page.version}` : undefined,
+      detail: detail || undefined,
+      to: wiki.routeFor(target),
+      tooltip: source.section ? `${source.path} — ${source.section}` : source.path,
     }
   }),
 )
@@ -92,9 +102,9 @@ async function copy() {
       <RouterLink
         v-for="source in sources"
         :key="source.number"
-        :to="wiki.routeFor(source.path)"
+        :to="source.to"
         class="source"
-        :title="source.path"
+        :title="source.tooltip"
       >
         <span class="source__number">{{ source.number }}</span>
         {{ source.title }}

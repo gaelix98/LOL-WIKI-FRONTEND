@@ -69,11 +69,13 @@ export function routeForPath(
   path: string,
   resolve?: (path: string) => EntityRef | undefined,
 ): RouteLocationRaw {
-  const known = resolve?.(path)
+  const [rawPath = '', fragment] = path.split('#', 2)
+  const hash = fragment ? `#${fragment}` : undefined
+  const known = resolve?.(rawPath)
   if (known) return entityRoute(known.kind, known.id, known.mode)
-  const ref = parseWikiPath(path)
+  const ref = parseWikiPath(rawPath)
   if (ref.kind === 'fact' && ref.id && isEntityKind(ref.group)) {
     return entityRoute(ref.group, ref.id, ref.mode ?? '')
   }
-  return { name: 'wiki', params: { page: canonicalWikiPath(path) } }
+  return { name: 'wiki', params: { page: canonicalWikiPath(rawPath) }, ...(hash ? { hash } : {}) }
 }

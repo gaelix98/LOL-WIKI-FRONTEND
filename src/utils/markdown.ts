@@ -45,8 +45,12 @@ function installHooks() {
       const href = node.getAttribute('href') ?? ''
       const wikiTarget = node.getAttribute(WIKI_LINK_ATTR) ?? wikiTargetFromHref(href, currentBase)
       if (wikiTarget) {
+        const [path = '', hash] = wikiTarget.split('#', 2)
         node.setAttribute(WIKI_LINK_ATTR, wikiTarget)
-        node.setAttribute('href', `/wiki/${encodeURIComponent(wikiTarget)}`)
+        node.setAttribute(
+          'href',
+          `/wiki/${encodeURIComponent(path)}${hash ? `#${encodeURIComponent(hash)}` : ''}`,
+        )
         node.removeAttribute('target')
       } else if (EXTERNAL.test(href)) {
         node.setAttribute('target', '_blank')
@@ -88,17 +92,40 @@ function expandWikiLinks(markdown: string): string {
   )
 }
 
-/** `[1]`, `[1, 3]` → superscript links to the cited source pages. */
+/** Normalizes a Markdown heading into a deterministic anchor id. */
+export function headingSlug(text: string): string {
+  return text
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+}
+
+/** Anchor id for a source section path like "Upcoming Skins & Chromas / T1 Galio". */
+export function sectionAnchor(section: string): string {
+  const leaf = section
+    .replace(/\s*\(part \d+\/\d+\)$/i, '')
+    .split(' / ')
+    .pop()
+    ?.trim()
+  return leaf ? headingSlug(leaf) : ''
+}
+
+/** `[1]`, `[1, 3]` → superscript links to the cited source pages (and exact section when known). */
 function linkCitations(markdown: string, sources: readonly Source[]): string {
   if (!sources.length) return markdown
-  const byNumber = new Map(sources.map((source) => [source.number, source.path]))
+  const byNumber = new Map(sources.map((source) => [source.number, source]))
   return markdown.replace(/\[(\d+(?:\s*,\s*\d+)*)\](?!\()/g, (match, group: string) => {
     const numbers = group.split(',').map((n) => Number(n.trim()))
     if (!numbers.every((n) => byNumber.has(n))) return match
-    const links = numbers.map(
-      (n) =>
-        `<a class="cite" ${WIKI_LINK_ATTR}="${escapeAttr(byNumber.get(n)!)}" href="#" aria-label="Fonte ${n}">${n}</a>`,
-    )
+    const links = numbers.map((n) => {
+      const source = byNumber.get(n)!
+      const anchor = source.section ? sectionAnchor(source.section) : ''
+      const target = anchor ? `${source.path}#${anchor}` : source.path
+      const label = source.section ? `Fonte ${n}: ${source.section}` : `Fonte ${n}`
+      return `<a class="cite" ${WIKI_LINK_ATTR}="${escapeAttr(target)}" href="#" title="${escapeAttr(label)}" aria-label="${escapeAttr(label)}">${n}</a>`
+    })
     return `<sup class="cites">${links.join('')}</sup>`
   })
 }

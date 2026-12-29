@@ -44,6 +44,15 @@ const TRACKS: Record<string, TrackMeta> = {
         ? `Nessuna variazione dei valori tra le patch ${range(first, last)}.`
         : 'Dati di gioco non importati: esegui lolwiki sync-game-data.',
   },
+  lore: {
+    label: 'Lore e canon',
+    order: 3,
+    heading: (version) => `Lore al ${version}`,
+    describe: (first, last) =>
+      `Documenti di lore con il loro stato di canonicità (${range(first, last)}). ` +
+      'Quando esce una versione più recente sullo stesso soggetto, fa fede la nuova e la precedente risulta retconnata.',
+    empty: () => 'Lore non importato: esegui lolwiki sync-lore e lolwiki build-lore.',
+  },
 }
 
 function genericMeta(source: string): TrackMeta {
