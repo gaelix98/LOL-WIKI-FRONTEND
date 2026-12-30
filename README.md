@@ -1,97 +1,107 @@
-# Oracolo della Landa — LoL Knowledge Wiki UI
+# Oracolo della Landa — LoL Knowledge Wiki (frontend)
 
-Interfaccia conversazionale (Vue 3 + Vuetify 4) per il backend **LoL Knowledge Wiki**, mantenuto in un
-repository separato. Lo [schema OpenAPI](http://127.0.0.1:8000/openapi.json) è disponibile quando il
-backend è in esecuzione. Lo stile riprende il client di League of Legends: superfici
-"void navy", rifiniture in oro, accenti hextech ciano, tipografia Cinzel + Barlow.
+Interfaccia web (Vue 3, Vuetify 4, Pinia, TypeScript) per il backend **LoL Knowledge Wiki**, mantenuto in un
+repository separato. Offre una chat con un agente che cita le sue fonti, un Codex navigabile con ricerca e
+schede di campioni, oggetti, rune e incantesimi con cronologia delle modifiche. Lo stile riprende il client di
+League of Legends: superfici blu notte, rifiniture in oro, accenti hextech ciano, tipografia Cinzel + Barlow.
+
+## Funzioni
+
+- **Chat (`/chat`).** Conversazioni salvate dal backend con cronologia, ricerca e rinomina. Le risposte sono
+  Markdown sanificato con citazioni numerate che aprono la pagina e la sezione esatta della fonte.
+- **Codex (`/wiki`).** Indice delle pagine con note delle patch, albero per modalità di gioco, ricerca per
+  titolo e per testo, lettore con stato di canonicità della lore e link interni.
+- **Campioni (`/campioni`).** Elenco con filtri per ruolo.
+- **Schede (`/campioni/:id`, `/oggetti/:id`, `/rune/:id`, `/incantesimi/:id`).** Dati attuali, abilità con valori per livello, skin con
+  illustrazioni, ricette, modalità in cui l'entità è disponibile e storico per fonte (Data Dragon, note delle
+  patch, valori di gioco, lore). League Classic si apre con `?modalita=classic`.
 
 ## Avvio
 
+Serve Node `^22.18` o `>=24.12` e il backend in esecuzione (porta 8000 per default).
+
 ```bash
-npm install            # npm ≥ 11 consigliato (npm 10.9 ha un bug di risoluzione peer)
-cp .env.example .env   # solo se .env non è già presente
-npm run dev            # http://localhost:5173, /api → VITE_API_PROXY_TARGET (default :8000)
+npm install
+cp .env.example .env     # solo se .env non è già presente
+npm run dev              # http://localhost:5173
 ```
 
-In `.env`, imposta `VITE_API_PROXY_TARGET` all'URL del backend (default
-`http://localhost:8000`). Lascia `VITE_API_BASE_URL` vuoto in sviluppo: il browser
-chiama `/api` sul frontend e Vite inoltra le richieste al backend, senza richiedere
-CORS. Riavvia Vite dopo ogni modifica al file. `.env` è ignorato da Git;
-`.env.example` contiene i valori di riferimento.
+Il browser chiama `/api` sul frontend e Vite inoltra le richieste al backend (`VITE_API_PROXY_TARGET`), quindi
+in sviluppo non serve CORS. Riavvia Vite dopo ogni modifica al file `.env`.
 
-| Script               | Cosa fa                                  |
-| -------------------- | ---------------------------------------- |
-| `npm run build`      | type-check (`vue-tsc`) + build di produzione |
-| `npm run test:unit`  | Vitest (normalizzatori, sanitizzazione, store chat) |
-| `npm run lint`       | ESLint con correzioni automatiche        |
-| `npm run format`     | Prettier                                 |
+| Script | Cosa fa |
+|---|---|
+| `npm run dev` | Server di sviluppo |
+| `npm run build` | Type-check (`vue-tsc`) e build di produzione |
+| `npm run preview` | Anteprima della build, con lo stesso proxy `/api` |
+| `npm run test:unit` | Vitest: normalizzatori, sanitizzazione Markdown, store della chat, utilità |
+| `npm run lint` | ESLint con correzioni automatiche |
+| `npm run format` | Prettier |
 
-### Configurazione (`.env`)
+## Configurazione
 
-| Variabile               | Default                 | Uso |
-| ----------------------- | ----------------------- | --- |
-| `VITE_API_BASE_URL`     | _(vuoto = same-origin)_ | Origin del backend in produzione se non dietro reverse proxy |
-| `VITE_API_PROXY_TARGET` | `http://localhost:8000` | Target del proxy `/api` in dev/preview |
-| `VITE_DDRAGON_ENABLED`  | `true`                  | Ritratti campioni dal CDN pubblico Riot Data Dragon (fallback a monogrammi) |
+| Variabile | Default | Uso |
+|---|---|---|
+| `VITE_API_BASE_URL` | _(vuoto: stessa origine)_ | Origine del backend in produzione se non dietro un reverse proxy |
+| `VITE_API_PROXY_TARGET` | `http://localhost:8000` | Destinazione del proxy `/api` in sviluppo e anteprima |
+| `VITE_DDRAGON_ENABLED` | `true` | Ritratti e illustrazioni dal CDN pubblico Data Dragon (altrimenti monogrammi) |
 
-In produzione configura un reverse proxy per `/api`, oppure imposta
-`VITE_API_BASE_URL` prima di `npm run build` (in questo caso il backend deve
-consentire CORS per l'origine del frontend). Le variabili `VITE_*` sono pubbliche:
-non inserirvi segreti.
-
-Lo scaffold usa `vite.config.ts` anche per Vitest, `tsconfig.json` per app e test
-e `tsconfig.node.json` per i file di configurazione. Non richiede configurazioni
-separate per Vitest, un secondo linter o il plugin Vue DevTools.
+In produzione configura un reverse proxy per `/api`, oppure imposta `VITE_API_BASE_URL` prima di
+`npm run build` (in quel caso il backend deve consentire CORS per l'origine del frontend). Le variabili `VITE_*`
+sono pubbliche: non inserirvi segreti.
 
 ## Contratto con il backend
 
-| Endpoint (operationId)                     | Uso nella UI | Modulo |
-| ------------------------------------------ | ------------ | ------ |
-| `POST /api/chat` (`chat_api_chat_post`)    | Domande all'Oracolo (`Question`, 1–2000 caratteri) | `src/api/wiki.ts#askQuestion` |
-| `GET /api/wiki` (`wiki_api_wiki_get`)      | Indice del Codex (rail destra / vista mobile) | `listWikiPages` |
-| `GET /api/wiki/{page}` → `text/html`       | Lettore pagine (HTML sanificato con DOMPurify) | `readWikiPage` |
-| `GET /api/search?q=` (1–500)               | Ricerca full-text nel Codex (debounce + abort) | `searchWiki` |
-| `GET /api/champions`                       | Collezione campioni | `listChampions` |
+Gli endpoint usati sono descritti nello schema OpenAPI del backend (`/openapi.json`).
 
-Gli errori `422 HTTPValidationError` vengono tradotti in messaggi leggibili (`src/api/client.ts`).
+| Endpoint | Uso | Modulo |
+|---|---|---|
+| `/api/conversations` (elenco, creazione, lettura, messaggi, rinomina, eliminazione) | Chat e cronologia | `src/api/conversations.ts` |
+| `GET /api/wiki`, `GET /api/wiki/{pagina}` | Indice del Codex e lettore (HTML sanificato con DOMPurify) | `src/api/wiki.ts` |
+| `GET /api/search?q=` | Ricerca nel Codex con debounce e annullamento | `src/api/wiki.ts` |
+| `GET /api/champions`, `GET /api/modes` | Elenco campioni e albero per modalità | `src/api/wiki.ts`, `src/api/entities.ts` |
+| `GET /api/entities/{tipo}/{id}` | Scheda di un'entità e tracce di storico | `src/api/entities.ts` |
 
-> **Nota:** nello spec le risposte 200 sono `schema: {}` (non tipizzate). `src/api/normalize.ts`
-> accetta le forme più comuni (array, liste incapsulate tipo `{ results: [...] }`, dizionari per id,
-> gruppi per categoria, stringhe) e le mappa su modelli stabili. Per `/api/chat` cerca il testo in
-> `answer | response | text | content | message…` e le fonti in `sources | citations | references…`.
-> Quando il backend pubblicherà gli schemi di risposta, conviene stringere questi adapter.
-
-Le risposte del modello sono Markdown sanificato; i link `[[Pagina]]` / `[[slug|Etichetta]]` e i
-link relativi nelle pagine HTML diventano navigazione interna verso il Codex.
+Gli errori HTTP e di validazione diventano messaggi leggibili (`src/api/client.ts`); `src/api/normalize.ts`
+converte le risposte in modelli stabili per l'interfaccia. I link `[[Pagina]]` e i link relativi delle pagine
+diventano navigazione interna verso il Codex.
 
 ## Struttura
 
 ```
 src/
-  api/          client fetch (timeout, abort, errori tipizzati), endpoint, normalizzatori, tipi
-  stores/       Pinia: chat (persistita in localStorage, undo), wiki, champions
-  composables/  useResource, useWikiSearch, useChampionPortrait, useWikiLinks
+  api/          client fetch (timeout, annullamento, errori tipizzati), endpoint, normalizzatori, tipi
+  stores/       Pinia: chat, conversations, wiki, champions, modes
+  composables/  useResource, useEntity, useWikiSearch, useWikiLinks, useDataDragon
   components/
-    hextech/    design kit: HexButton (primary | magic | play), HexFrame, HexDivider, HexLoader, HexCrest
-    shell/      AppTopBar, AppBottomNav (mobile), CodexRail (≥1280px)
+    hextech/    design kit: HexButton, HexFrame, HexDivider, HexLoader, HexCrest
+    shell/      AppTopBar, AppBottomNav (mobile), CodexRail (da 1280 px)
     chat/       ChatThread, ChatMessageItem, ChatComposer, ChatEmptyState
+    history/    cronologia delle conversazioni
     wiki/       WikiIndex, WikiReader
     champions/  ChampionRoster, ChampionTile
-  views/        ChatView, WikiView, ChampionsView, NotFoundView (route-level, lazy dove possibile)
-  styles/       token CSS, tipografia, skin dei campi Vuetify, stile prosa
+    entity/     schede e storico: ChampionState, ItemState, EntityHistory, SpellTooltip…
+  views/        ChatView, WikiView, ChampionsView, EntityView, NotFoundView
+  utils/        Markdown sicuro, percorsi delle entità, formattazione, contesto delle pagine
+  styles/       token CSS, tipografia, stile prosa
 ```
+
+`vite.config.ts` configura anche Vitest; `tsconfig.json` copre app e test, `tsconfig.node.json` i file di
+configurazione.
 
 ## Design system
 
-- **Colori:** `--hx-void #010A13`, `--hx-abyss #0A1428`, oro `#C8AA6E → #785A28`, testo pergamena
-  `#F0E6D2`, hextech `#0AC8B9`. Definiti in `src/styles/main.css` e nel tema Vuetify `hextech`.
-- **Tipografia:** Cinzel (titoli, in sostituzione di Beaufort), Barlow (testo), Barlow Semi
-  Condensed (etichette maiuscole). Font self-hosted via `@fontsource`.
-- **Elemento firma:** il pulsante "PLAY" a punta (`HexButton variant="play"`) per avviare una nuova
-  chat, con un'unica animazione di riflesso all'hover.
-- **Responsive:** barra di navigazione inferiore e composer compatto sotto 960 px; rail del Codex
-  fissa da 1280 px; `100dvh` e safe-area per i dispositivi mobili. Il contenuto centrale
-  scorre internamente, indipendentemente dalle sidebar e dalla navigazione; il Codex
-  laterale mantiene il proprio scroll.
-- **Accessibilità:** skip link, focus visibile, `role="log"` + `aria-live` sulla chat,
-  `prefers-reduced-motion` rispettato.
+- **Colori:** `--hx-void #010A13`, `--hx-abyss #0A1428`, oro `#C8AA6E → #785A28`, testo pergamena `#F0E6D2`,
+  hextech `#0AC8B9`, definiti in `src/styles/main.css` e nel tema Vuetify `hextech`.
+- **Tipografia:** Cinzel (titoli), Barlow (testo), Barlow Semi Condensed (etichette). Font self-hosted con
+  `@fontsource`.
+- **Responsive:** barra di navigazione inferiore e composer compatto sotto 960 px; rail del Codex fissa da
+  1280 px; `100dvh` e safe-area per i dispositivi mobili. Il contenuto centrale scorre indipendentemente dalle
+  sidebar.
+- **Accessibilità:** skip link, focus visibile, `role="log"` e `aria-live` sulla chat, `prefers-reduced-motion`
+  rispettato.
+
+## Note legali
+
+Progetto indipendente, non affiliato né approvato da Riot Games. League of Legends e le relative immagini sono
+marchi e proprietà di Riot Games, Inc.; le illustrazioni sono caricate dal CDN pubblico Data Dragon.
