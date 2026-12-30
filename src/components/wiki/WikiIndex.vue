@@ -6,6 +6,7 @@ import HexLoader from '@/components/hextech/HexLoader.vue'
 import { useWikiSearch } from '@/composables/useWikiSearch'
 import { useModesStore } from '@/stores/modes'
 import { useWikiStore } from '@/stores/wiki'
+import { pageContext } from '@/utils/pageContext'
 
 const props = defineProps<{ activeSlug?: string }>()
 
@@ -97,7 +98,12 @@ const isActive = (slug: string) => props.activeSlug === slug
             :class="{ 'row--active': isActive(page.slug) }"
           >
             <span class="row__gem" aria-hidden="true" />
-            <span class="row__title">{{ page.title }}</span>
+            <span class="row__title">
+              {{ page.title }}
+              <span v-if="pageContext(page.slug)" class="row__section">
+                · {{ pageContext(page.slug) }}
+              </span>
+            </span>
           </RouterLink>
         </div>
 
@@ -133,7 +139,7 @@ const isActive = (slug: string) => props.activeSlug === slug
 
       <!-- Full index -->
       <template v-else>
-        <div v-if="wiki.status === 'loading'" class="codex__state">
+        <div v-if="wiki.status === 'loading' && modes.sections.length === 0" class="codex__state">
           <HexLoader label="Caricamento dell'indice" />
         </div>
         <div v-else-if="wiki.status === 'error'" class="codex__state">
